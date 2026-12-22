@@ -369,6 +369,17 @@ class TestFetchSubscriptionExpiry:
         assert result["expiry_date"] is None
         assert result["subscriptions"] == []
 
+    def test_an_unreadable_page_is_not_a_page_without_date(self, client):
+        """None, et non un résultat vide : le coordinator garde alors la
+        dernière date connue au lieu de faire passer le capteur à inconnu."""
+
+        def _cut(self, url, timeout=15):
+            raise requests.ConnectionError("Remote end closed connection")
+
+        client._session = type("Session", (), {"get": _cut})()
+
+        assert client._fetch_subscription_expiry() is None
+
 
 # ---------------------------------------------------------------------------
 # Discrimination des échecs d'authentification

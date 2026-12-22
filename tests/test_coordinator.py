@@ -255,6 +255,125 @@ class TestFallbackOnCache:
             _run(source.async_update())
 
 
+class _Readings:
+    """Client dont chaque appel donne la lecture suivante, ou lève."""
+
+    def __init__(self, *readings):
+        self._readings = iter(readings)
+
+    def fetch_all(self):
+        reading = next(self._readings)
+        if isinstance(reading, Exception):
+            raise reading
+        return reading
+
+
+THREE = ("2024-03-15", "2024-03-16", "2024-03-17")
+
+
+class TestUnconfirmedDrop:
+    """Le portail sert parfois une page authentifiée où des prêts manquent.
+
+    Relevé en décembre 2026 : 8 → 0, 8 → 1 et 6 → 0, chaque fois sur une seule
+    lecture réussie, la suivante étant juste. Une coupure du site juste après
+    laissait le faux zéro affiché jusqu'à six heures.
+    """
+
+    def _source(self, *readings):
+        return _source(
+            _Readings(*readings),
+            cached={"data": _payload(*THREE)},
+            last_success="2024-03-09T08:00:00+00:00",
+        )
+
+    @pytest.mark.parametrize("seen", [(), THREE[:1]])
+    def test_a_single_lower_reading_is_not_served(self, seen):
+        source = self._source(_payload(*seen))
+
+        data = _run(source.async_update())
+
+        assert data["total"] == 3
+        assert data["fetch_ok"] is False
+        assert data["last_success"] == "2024-03-09T08:00:00+00:00"
+        # Le cache disque non plus : il resservirait le faux zéro au démarrage.
+        assert source.store.saved == []
+
+    def test_the_same_lower_reading_twice_is_a_real_return(self):
+        source = self._source(_payload(), _payload())
+
+        _run(source.async_update())
+        data = _run(source.async_update())
+
+        assert data["total"] == 0
+        assert data["fetch_ok"] is True
+        assert source.store.saved[-1]["data"]["total"] == 0
+
+    def test_two_different_lower_readings_do_not_confirm_each_other(self):
+        source = self._source(_payload(), _payload(THREE[0]))
+
+        _run(source.async_update())
+        data = _run(source.async_update())
+
+        assert data["total"] == 3
+
+    def test_a_good_reading_in_between_starts_over(self):
+        source = self._source(_payload(), _payload(*THREE), _payload())
+
+        totals = [_run(source.async_update())["total"] for _ in range(3)]
+
+        assert totals == [3, 3, 3]
+
+    def test_a_failed_reading_in_between_does_not(self):
+        """Sinon un vrai retour resterait invisible tant que le site coupe."""
+        source = self._source(_payload(), RuntimeError("coupure"), _payload())
+
+        totals = [_run(source.async_update())["total"] for _ in range(3)]
+
+        assert totals == [3, 3, 0]
+
+    def test_other_books_in_equal_number_are_served_at_once(self):
+        exchanged = _payload(*THREE)
+        for loan in exchanged["membres"]["Jean"]:
+            loan["titre"] += " bis"
+        source = self._source(exchanged)
+
+        data = _run(source.async_update())
+
+        assert data["fetch_ok"] is True
+        assert data["membres"]["Jean"][0]["titre"] == "L0 bis"
+
+    def test_a_first_reading_has_nothing_to_drop_from(self):
+        source = _source(_Client(_payload()))
+
+        assert _run(source.async_update())["fetch_ok"] is True
+
+
+KNOWN_SUBSCRIPTION = {"expiry_date": "2024-06-30", "subscriptions": []}
+
+
+class TestSubscription:
+    def _update(self, subscription):
+        source = _source(
+            _Client({**_payload(*THREE), "subscription": subscription}),
+            cached={"data": {**_payload(*THREE), "subscription": KNOWN_SUBSCRIPTION}},
+        )
+        return _run(source.async_update()), source
+
+    def test_an_unreadable_page_keeps_the_last_known_date(self):
+        data, source = self._update(None)
+
+        assert data["subscription"]["expiry_date"] == "2024-06-30"
+        # Dans le cache aussi, sinon la coupure suivante la perdrait.
+        assert source.store.saved[-1]["data"]["subscription"] == KNOWN_SUBSCRIPTION
+
+    def test_a_page_without_date_clears_it(self):
+        """La cotisation peut disparaître pour de bon, par exemple si elle
+        devient gratuite : garder l'ancienne date serait alors un mensonge."""
+        data, _ = self._update({"expiry_date": None, "subscriptions": []})
+
+        assert data["subscription"]["expiry_date"] is None
+
+
 class TestIsValidPayload:
     def test_accepts_the_current_format(self):
         """Sans days_left : c'est la forme écrite depuis la 3.7."""

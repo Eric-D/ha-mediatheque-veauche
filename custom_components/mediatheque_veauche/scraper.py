@@ -409,8 +409,13 @@ class MediathequeVeaucheClient:
             "total": total,
         }
 
-    def _fetch_subscription_expiry(self) -> dict:
-        """Fetch subscription expiry dates from infos-user page."""
+    def _fetch_subscription_expiry(self) -> dict | None:
+        """Fetch subscription expiry dates from infos-user page.
+
+        None si la page n'a pas pu être lue, à ne pas confondre avec une page
+        lue où aucune date ne figure : le coordinator garde la dernière date
+        connue dans le premier cas, et l'efface dans le second.
+        """
         result = {
             "expiry_date": None,
             "expiry_date_display": None,
@@ -453,6 +458,7 @@ class MediathequeVeaucheClient:
 
         except Exception as exc:
             _LOGGER.warning("Impossible de récupérer la date de cotisation: %s", exc)
+            return None
 
         return result
 

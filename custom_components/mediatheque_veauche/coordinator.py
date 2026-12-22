@@ -28,12 +28,16 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .dates import with_days_left
-from .read_status import ReadStatus, with_read_flags
+from .read_status import ReadStatus, loan_key, with_read_flags
 from .scraper import InvalidCredentialsError, MediathequeVeaucheClient
 
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
+
+
+class UnconfirmedDropError(Exception):
+    """La page lue compte moins de prêts que la précédente, sans confirmation."""
 
 
 @dataclass
@@ -140,6 +144,19 @@ def with_derived(data: dict, today: date, read_keys: set[str]) -> dict:
     return with_read_flags(with_days_left(data, today), read_keys)
 
 
+def loan_keys(data: dict) -> list[str]:
+    """Clés des prêts d'un payload, triées pour comparer deux lectures.
+
+    Liste et non ensemble : deux enfants peuvent emprunter le même titre, et
+    n'en voir plus qu'un est aussi une baisse.
+    """
+    return sorted(
+        loan_key(loan) or ""
+        for loans in (data.get("membres") or {}).values()
+        for loan in loans
+    )
+
+
 class MediathequeDataSource:
     """Méthode de mise à jour du coordinator, et le cache qui va avec.
 
@@ -169,15 +186,42 @@ class MediathequeDataSource:
         # jamais marqué lu — sans erreur, sans log, et avec la CI au vert.
         self.read_status = read_status
         self.coordinator: Any = None
+        # Prêts de la dernière lecture en baisse, en attente de confirmation.
+        self._unconfirmed: list[str] | None = None
 
     def _today(self) -> date:
         """Date du jour dans le fuseau de Home Assistant, pas celui de l'hôte."""
         return dt_util.now().date()
 
+    def _refuse_unconfirmed_drop(self, raw: dict) -> None:
+        """Lève si `raw` perd des prêts et que rien ne l'a encore confirmé.
+
+        Le portail sert parfois une page authentifiée, titulaire compris, où
+        il manque une partie des prêts ou tous. Rien ne la distingue d'un vrai
+        retour de livres, sinon qu'elle ne se répète pas : une baisse n'est
+        donc acceptée que si deux lectures réussies donnent la même liste.
+        """
+        known = self.cached.get("data")
+        seen = loan_keys(raw)
+        if not known or len(seen) >= len(loan_keys(known)) or seen == self._unconfirmed:
+            self._unconfirmed = None
+            return
+        self._unconfirmed = seen
+        raise UnconfirmedDropError(
+            f"{len(seen)} emprunt(s) lu(s) contre {len(loan_keys(known))} connu(s), "
+            "la prochaine lecture confirmera ou non cette baisse"
+        )
+
     async def async_update(self) -> dict:
         """Récupère les données, avec repli sur le cache disque."""
         try:
             raw = await self.hass.async_add_executor_job(self.client.fetch_all)
+            self._refuse_unconfirmed_drop(raw)
+            if raw.get("subscription") is None:
+                # None : page des cotisations illisible cette fois-ci. Une page
+                # lue mais sans date donne un dict, et efface bien l'ancienne.
+                known = self.cached.get("data") or {}
+                raw = {**raw, "subscription": known.get("subscription")}
             self.state["last_success"] = dt_util.utcnow().isoformat()
             # Le cache disque reçoit la sortie brute du scraper : y écrire les
             # marqueurs de fraîcheur — ou les délais, qui dépendent du jour —

@@ -336,6 +336,28 @@ la source — `sensor.py` n'étant pas importable sous les mocks.
 `runtime_data` et `ConfigEntry[T]` existent depuis 2024.6 : bien en deçà du
 plancher, donc ce n'est pas ce refactor qui l'a fait bouger.
 
+## Une baisse du nombre de prêts attend une deuxième lecture
+
+Le portail sert parfois une page **authentifiée, titulaire compris, où des
+prêts manquent**. Relevé en décembre 2026 : 8 → 0 deux fois, 8 → 1 et 6 → 0 en
+cinq jours, `fetch_ok: true` à chaque fois. `_assert_authenticated` n'y peut
+rien, la page est bien celle des emprunts. Et comme le faux zéro entrait dans le
+cache, une coupure juste après le laissait affiché jusqu'à six heures.
+
+Rien ne distingue cette page d'un vrai retour de livres, sinon qu'elle ne se
+répète pas. `_refuse_unconfirmed_drop` n'accepte donc une baisse que si **deux
+lectures réussies donnent la même liste**. Deux lectures basses mais différentes
+ne se confirment pas ; une coupure entre les deux n'annule rien, sinon un vrai
+retour resterait invisible tant que le site coupe.
+
+Le prix, accepté : un retour s'affiche une lecture plus tard. **Ne pas le
+réduire en relisant aussitôt** sans l'avoir mesuré : tout ce qu'on sait, c'est
+que la lecture suivante, une heure après, était juste.
+
+`_fetch_subscription_expiry` distingue de même `None` (page illisible, on garde
+la dernière date) d'un dict sans date (page lue, on l'efface). Ne pas les
+confondre : si la cotisation disparaît du site, le capteur doit la perdre.
+
 ## État « lu » des livres
 
 `read` et `read_key` ne viennent **pas** du scraper : ils sont dérivés de

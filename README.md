@@ -229,6 +229,8 @@ Les autres pannes — site injoignable, portail en maintenance, page de connexio
 
 `last_success` et `fetch_ok` sont également présents sur `sensor.emprunts_a_rendre_cette_semaine` et `sensor.emprunts_en_retard`, avec `card_id`. `fetch_ok: false` signifie que la dernière synchronisation a échoué et que les données affichées viennent du cache : si elles datent d'un jour antérieur, la carte affiche un bandeau d'avertissement car les délais `days_left` sont alors décalés.
 
+Le site renvoie parfois une page où il manque des prêts. **Une baisse du nombre d'emprunts n'est donc affichée qu'après deux lectures réussies identiques** : un vrai retour de livres apparaît avec une lecture de retard, soit une heure par défaut. En attendant, `fetch_ok` vaut `false`. Un nouvel emprunt, lui, s'affiche tout de suite tant que le total ne baisse pas.
+
 `days_left` vaut `null` quand la date d'échéance est illisible sur le site source. La carte affiche alors le badge `unknown` plutôt qu'un délai inventé.
 
 ## Livres lus
