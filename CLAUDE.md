@@ -514,13 +514,23 @@ Le bundle `custom_components/mediatheque_veauche/www/mediatheque-card.js` est
 commité et la CI vérifie qu'il correspond aux sources. Après toute modification
 de `frontend/src/`, lancer `cd frontend && npm run build` avant de commiter.
 
-Les versions sont mises à jour automatiquement par le workflow de release à
-partir du tag, dans **six** fichiers : `manifest.json`, `CARD_VERSION` de
+Les versions vivent dans **six** fichiers : `manifest.json`, `CARD_VERSION` de
 `__init__.py`, `frontend/src/version.ts`, `frontend/package.json`,
-`frontend/package-lock.json`, et le bundle reconstruit. Ne pas les bumper à la
-main. `tests/test_manifest.py` vérifie qu'ils restent synchronisés — une
-substitution qui ne matche plus échoue silencieusement, et sur `CARD_VERSION`
-ça ferait resservir un bundle périmé derrière un cache-buster frais.
+`frontend/package-lock.json`, et le bundle reconstruit.
+`tests/test_manifest.py` vérifie qu'ils restent synchronisés — désynchronisés,
+et sur `CARD_VERSION` en particulier, ça ferait resservir un bundle périmé
+derrière un cache-buster frais.
+
+**L'ordre est : poser les versions dans un commit, puis taguer ce commit.** Le
+workflow de release ne les recalcule pas, il les **vérifie**, et refuse de
+publier si le manifeste et le tag ne disent pas la même chose.
+
+> **Le workflow de release ne pousse rien sur `master`.** Jusqu'à la 4.3.0 il
+> recalculait les numéros à partir du tag, committait le résultat sur la branche
+> et déplaçait le tag. Le même workflow, sur ha-mount-guardian, a ramené `main` à
+> une version antérieure le jour où un tag existant a été repoussé. Une
+> vérification qui échoue coûte un tag à refaire ; un bump automatique qui part
+> de travers coûte une branche.
 
 ## Linters
 

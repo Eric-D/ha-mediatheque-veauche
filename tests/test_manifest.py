@@ -8,8 +8,7 @@ relisant le fichier qu'on vient d'écrire.
 
 Restent deux choses que hassfest ignore et qui ne se voient autrement qu'à
 l'installation ou après publication : le plancher de version annoncé à HACS, et
-la cohérence des numéros de version entre les fichiers que le workflow de
-release met à jour par substitution.
+la cohérence des numéros de version entre les six fichiers qui en portent un.
 
 S'y ajoute un cliquet sur `requests` : hassfest le voit, mais seulement dans la
 CI, et il a mis une semaine d'exécutions quotidiennes en échec avant qu'on le
@@ -72,7 +71,7 @@ class TestHacsMinimumVersion:
 
 
 class TestVersionsAreSynchronised:
-    """Le workflow de release propage la version par substitution.
+    """Six fichiers portent la version, posée à la main avant le tag.
 
     Un sed qui ne matche plus échoue silencieusement et publie un paquet dont
     les versions divergent. Le cas le plus coûteux est CARD_VERSION, qui sert de
@@ -96,13 +95,13 @@ class TestVersionsAreSynchronised:
         assert package["version"] == MANIFEST["version"]
 
     def test_package_lock_matches_manifest(self):
-        """npm version l'écrit à deux endroits, et il est commité par la release."""
+        """npm version l'écrit à deux endroits."""
         lock = json.loads((ROOT / "frontend/package-lock.json").read_text("utf-8"))
         assert lock["version"] == MANIFEST["version"]
         assert lock["packages"][""]["version"] == MANIFEST["version"]
 
     def test_committed_bundle_embeds_manifest_version(self):
-        """Le bundle est reconstruit puis commité par la release.
+        """Le bundle est reconstruit puis commité avec la version.
 
         Si le rebuild saute ou passe avant la substitution, la bannière du
         bundle annonce l'ancienne version tandis que l'URL porte la nouvelle :
