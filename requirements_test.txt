@@ -16,7 +16,10 @@
 # Home Assistant en est absent volontairement : tests/conftest.py le simule,
 # les tests ne portant que sur le scraping et les fonctions pures. Le job
 # « import-check » de la CI l'installe, lui, pour de vrai.
-pytest>=8.0.0
+# Épinglé pour la même raison que ruff ci-dessous : pytest 9.2.0 a changé la
+# façon dont `monkeypatch` restaure un attribut, et la CI est restée rouge chaque
+# jour à partir du 28 octobre 2026 sans qu'une ligne d'ici ait bougé.
+pytest~=9.2.0
 requests
 # Épinglé, contrairement à Home Assistant dans le job import-check : là, un
 # échec signifie que l'amont a cassé l'intégration, c'est le signal recherché.

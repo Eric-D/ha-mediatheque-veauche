@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -117,12 +118,21 @@ class _Entry:
 class TestMigrationWiring:
     @staticmethod
     def _run(hass, entry, registry, monkeypatch):
-        monkeypatch.setattr(migration.er, "async_get", lambda _hass: registry)
-
         async def _migrate_entries(_hass, _entry_id, callback):
             registry.apply(callback)
 
-        monkeypatch.setattr(migration.er, "async_migrate_entries", _migrate_entries)
+        # Le nom entier, pas des attributs du mock : depuis pytest 9.2,
+        # `monkeypatch` supprime l'attribut en sortie de test, et un MagicMock
+        # refuse ensuite de le recréer — le premier test passerait, tous les
+        # suivants tomberaient.
+        monkeypatch.setattr(
+            migration,
+            "er",
+            SimpleNamespace(
+                async_get=lambda _hass: registry,
+                async_migrate_entries=_migrate_entries,
+            ),
+        )
 
         import asyncio
 
