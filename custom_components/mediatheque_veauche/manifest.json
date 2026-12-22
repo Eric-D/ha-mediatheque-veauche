@@ -1,6 +1,7 @@
 {
   "domain": "mediatheque_veauche",
   "name": "Médiathèque de Veauche",
+  "categories": ["local_services"],
   "codeowners": ["@Eric-D"],
   "config_flow": true,
   "dependencies": ["http", "frontend"],
