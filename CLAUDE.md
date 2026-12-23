@@ -602,11 +602,24 @@ y perdre de temps sans changer d'outillage.
 
 `npm run lint` côté TypeScript — **oxlint**, pas ESLint. `typescript-eslint`
 déclare une plage de pairs `>=4.8.4 <6.1.0` et ne supporte donc pas TypeScript 7,
-adopté ici : l'installer demanderait `--force`, donc un outillage dont on ne
-pourrait pas croire les résultats sur une syntaxe qu'il ne parse pas. oxlint a
-son propre parser et aucune dépendance de pair sur TypeScript.
+adopté ici (encore vrai de la 8.77, décembre 2026) : l'installer demanderait
+`--force`, donc un outillage dont on ne pourrait pas croire les résultats sur
+une syntaxe qu'il ne parse pas.
 
-Il tourne sur son ruleset `correctness` par défaut, zéro constat. Ne pas élargir
+Les règles qui ont besoin des types — une promesse oubliée, un objet affiché en
+`[object Object]` — viennent d'`oxlint-tsgolint`, bâti sur TypeScript 7. C'est
+ce qui manquait par rapport à ESLint. Tout est dans `frontend/.oxlintrc.json` :
+
+- **`denyWarnings` est ce qui fait échouer la CI. Ne pas le retirer.** oxlint
+  classe ses constats en avertissements et sort en 0 : jusqu'en décembre 2026,
+  l'étape Lint était verte quoi qu'on écrive ;
+- `no-floating-promises` ignore `test` et `describe` de `node:test`, qui
+  renvoient une promesse que le runner suit lui-même. Sans l'exception, chaque
+  test est signalé ;
+- `unbound-method` est coupée : Lit appelle `@evenement=${this._methode}` avec
+  le bon `this`, la règle ne peut pas le savoir.
+
+Le reste est le ruleset `correctness` par défaut, zéro constat. Ne pas élargir
 à `suspicious` ou `pedantic` sans réfléchir : `no-underscore-dangle` y produit
 une trentaine de faux positifs sur la convention `_private` des cartes Lovelace,
 et `unicorn(no-array-sort)` en signale trois autres sur des tris qui portent
